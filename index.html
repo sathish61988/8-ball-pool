@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#061612" />
+  <title>8-Ball Pool — TapZone Arcade</title>
+
+  <!-- Telegram WebApp SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+  <!-- Monetag SDK (Zone 12401858) -->
+  <script src="https://libtl.com/sdk.js" data-zone="12401858" data-sdk="show_12401858" async></script>
+
+  <!-- Typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top HUD -->
+    <header class="top-hud">
+      <div class="brand-cluster">
+        <div class="brand-eight" aria-hidden="true">8</div>
+        <div class="brand-copy">
+          <h1 class="game-title">8-Ball Pool</h1>
+          <span class="game-subtitle" id="modeBadge">TapZone Tournament</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <span class="online-pill hidden" id="onlinePill" title="Players Online">
+          <span class="online-dot"></span>
+          <span id="onlineCount">1</span>
+        </span>
+        <button id="btnSfxToggle" class="hud-pill-btn" type="button" aria-label="Toggle Sound" title="Sound FX">
+          <span id="sfxIcon">🔊</span>
+        </button>
+        <button id="btnPauseGame" class="hud-pill-btn hidden" type="button" aria-label="Pause Game" title="Pause">
+          <span>⏸</span>
+        </button>
+        <button id="btnMenu" class="hud-pill-btn" type="button" aria-label="Game Menu" title="Mode Menu">
+          <span>☰</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Players & Shot Clock Strip -->
+    <section class="players-strip" aria-label="Match scoreboard">
+      <div class="player-card active" id="p1Card">
+        <div class="player-top">
+          <span class="player-name" id="p1Name">You</span>
+          <span class="group-badge open" id="p1Group">Open</span>
+        </div>
+        <div class="ball-pips" id="p1Pips" aria-label="Player 1 remaining balls"></div>
+      </div>
+
+      <div class="clock-hub" id="clockHub">
+        <div class="shot-clock" id="shotClock" title="20s Shot Clock">
+          <span class="shot-clock-val" id="shotClockVal">20</span>
+          <span class="shot-clock-unit">s</span>
+        </div>
+        <div class="match-timer" id="matchTimer">0:00</div>
+      </div>
+
+      <div class="player-card" id="p2Card">
+        <div class="player-top">
+          <span class="player-name" id="p2Name">Pro Bot</span>
+          <span class="group-badge open" id="p2Group">Open</span>
+        </div>
+        <div class="ball-pips" id="p2Pips" aria-label="Player 2 remaining balls"></div>
+      </div>
+    </section>
+
+    <!-- Slim Status / Turn Pill -->
+    <div class="status-bar-wrap">
+      <div id="turnIndicator" class="turn-indicator" role="status" aria-live="polite">
+        Drag to aim &amp; pull back to break
+      </div>
+    </div>
+
+    <!-- Center Portrait Pool Table -->
+    <main class="table-stage" id="tableStage">
+      <div class="table-wrap" id="tableWrap">
+        <canvas id="poolCanvas" class="pool-canvas" aria-label="8-Ball Pool Table"></canvas>
+      </div>
+    </main>
+
+    <!-- Bottom Controls Dock -->
+    <footer class="controls-dock">
+      <div class="power-meter-wrap" title="Shot Power">
+        <span class="power-label">PWR</span>
+        <div class="power-track">
+          <div class="power-fill" id="powerFill"></div>
+        </div>
+        <span class="power-pct" id="powerPct">0%</span>
+      </div>
+
+      <button id="btnProAim" class="pro-aim-btn" type="button">
+        <span>🎯 Unlock Pro Aim Line</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Start / Mode Selection Modal -->
+  <div id="startModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="startTitle">
+    <div class="modal-card">
+      <div class="modal-eight-logo">8</div>
+      <h2 id="startTitle" class="modal-title">8-Ball Pool</h2>
+      <p class="modal-sub">Official rules • 20s Shot Clock • 60fps Physics</p>
+
+      <div class="mode-section">
+        <div class="section-label">AI Difficulty</div>
+        <div class="diff-row" id="diffRow">
+          <button class="diff-btn" data-diff="easy" type="button">Casual</button>
+          <button class="diff-btn active" data-diff="medium" type="button">Pro</button>
+          <button class="diff-btn" data-diff="hard" type="button">Master</button>
+        </div>
+      </div>
+
+      <div class="mode-actions">
+        <button id="btnStartAI" class="primary-btn" type="button">🎱 Play vs Smart AI</button>
+        <button id="btnStart2P" class="secondary-btn" type="button">👥 Pass &amp; Play (2P)</button>
+        <button id="btnStartFree" class="secondary-btn accent" type="button">🎯 Free Play (Practice)</button>
+      </div>
+
+      <div class="rules-mini">
+        <span>• Solids (1–7) vs Stripes (9–15) assigned on first legal pot</span>
+        <span>• Match &amp; shot timers start after your first break shot</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameOverModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
+    <div class="modal-card">
+      <div class="result-trophy" id="resultTrophy">🏆</div>
+      <h2 id="gameOverTitle" class="modal-title">You Win!</h2>
+      <p class="modal-sub" id="gameOverReason">8-Ball legally pocketed.</p>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-val" id="statTime">0:00</span>
+          <span class="stat-lbl">Duration</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="statShots">0</span>
+          <span class="stat-lbl">Total Shots</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-val" id="statPotted">0</span>
+          <span class="stat-lbl">Balls Potted</span>
+        </div>
+      </div>
+
+      <div class="mode-actions">
+        <button id="btnPlayAgain" class="primary-btn" type="button">🔄 Play Again</button>
+        <button id="btnBackToModes" class="secondary-btn" type="button">☰ Change Mode</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Toast -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- TapZone Arcade Standard Integrations -->
+  <script src="presence.js" data-game="8-Ball Pool"></script>
+  <script src="tz-nav-pause.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
