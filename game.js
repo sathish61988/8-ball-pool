@@ -57,6 +57,15 @@
       this.ctx = null;
       this.muted = false;
       this.adPaused = false;
+      this.bgmStarted = false;
+      this.bgmStep = 0;
+      this.bgmTimer = null;
+      try {
+        this.muted = localStorage.getItem("pool_muted") === "1";
+      } catch (_) {}
+      ["pointerdown", "touchstart", "keydown"].forEach((evt) => {
+        global.addEventListener(evt, () => this.unlock(), { once: true, passive: true });
+      });
     }
 
     ensure() {
@@ -70,6 +79,87 @@
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
+    }
+
+    unlock() {
+      if (!this.ctx) {
+        const AC = global.AudioContext || global.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (!this.muted && !this.adPaused && this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      if (!this.bgmStarted) {
+        this.bgmStarted = true;
+        this.scheduleBgm();
+      }
+    }
+
+    setMuted(val) {
+      this.muted = Boolean(val);
+      try {
+        localStorage.setItem("pool_muted", this.muted ? "1" : "0");
+      } catch (_) {}
+      if (this.ctx) {
+        if (this.muted && this.ctx.state === "running") {
+          this.ctx.suspend().catch(() => {});
+        } else if (!this.muted && !this.adPaused && this.ctx.state === "suspended") {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+    }
+
+    scheduleBgm() {
+      if (this.bgmTimer) clearTimeout(this.bgmTimer);
+      // Chill lounge/jazz billiards groove: warm electric-piano chords + soft bass pulse
+      const JAZZ_CHORDS = [
+        [174.61, 220.0, 261.63, 329.63], // Fmaj7
+        [164.81, 196.0, 246.94, 293.66], // Em7
+        [146.83, 174.61, 220.0, 261.63], // Dm7
+        [130.81, 164.81, 196.0, 246.94], // Cmaj7
+      ];
+      this.bgmTimer = setTimeout(() => {
+        if (!this.muted && !this.adPaused && this.ctx && this.ctx.state === "running") {
+          const now = this.ctx.currentTime;
+          const chordIdx = Math.floor(this.bgmStep / 4) % JAZZ_CHORDS.length;
+          const chord = JAZZ_CHORDS[chordIdx];
+
+          if (this.bgmStep % 4 === 0) {
+            chord.forEach((f, idx) => {
+              const osc = this.ctx.createOscillator();
+              const g = this.ctx.createGain();
+              osc.type = idx === 0 ? "triangle" : "sine";
+              osc.frequency.setValueAtTime(f, now);
+              const pk = idx === 0 ? 0.026 : 0.015;
+              g.gain.setValueAtTime(0.0001, now);
+              g.gain.linearRampToValueAtTime(pk, now + 0.08);
+              g.gain.exponentialRampToValueAtTime(0.0001, now + 2.1);
+              osc.connect(g);
+              g.connect(this.ctx.destination);
+              osc.start(now);
+              osc.stop(now + 2.15);
+            });
+          }
+
+          // Soft walking bass pulse on beats 0 & 2
+          if (this.bgmStep % 2 === 0) {
+            const bassFreq = chord[0] * (this.bgmStep % 4 === 0 ? 0.5 : 0.75);
+            const bOsc = this.ctx.createOscillator();
+            const bGain = this.ctx.createGain();
+            bOsc.type = "sine";
+            bOsc.frequency.setValueAtTime(bassFreq, now);
+            bGain.gain.setValueAtTime(0.0001, now);
+            bGain.gain.linearRampToValueAtTime(0.032, now + 0.03);
+            bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+            bOsc.connect(bGain);
+            bGain.connect(this.ctx.destination);
+            bOsc.start(now);
+            bOsc.stop(now + 0.45);
+          }
+          this.bgmStep++;
+        }
+        this.scheduleBgm();
+      }, 560);
     }
 
     pauseForAd() {
@@ -1774,10 +1864,11 @@
   });
 
   ui.btnSfxToggle.addEventListener("click", () => {
-    audio.muted = !audio.muted;
+    audio.setMuted(!audio.muted);
     ui.sfxIcon.textContent = audio.muted ? "🔇" : "🔊";
     showToast(audio.muted ? "Sound muted" : "Sound enabled");
   });
+  if (ui.sfxIcon) ui.sfxIcon.textContent = audio.muted ? "🔇" : "🔊";
 
   ui.btnProAim.addEventListener("click", () => {
     if (state.proAimUnlocked || !state.matchActive) return;
@@ -1859,6 +1950,135 @@
       tg.expand?.();
     }
   } catch (_) {}
+
+  /* ==================== Animated 3D Billiards Hero Banner ==================== */
+  (function initPoolHero() {
+    const canvas = document.getElementById("poolHeroCanvas");
+    if (!canvas) return;
+    const c = canvas.getContext("2d");
+    if (!c) return;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    function drawHeroBall(bx, by, r, color, stripe, num) {
+      c.save();
+      c.fillStyle = "rgba(0,0,0,0.45)";
+      c.beginPath();
+      c.ellipse(bx + 2, by + 3, r, r * 0.85, 0, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = stripe ? "#f8fafc" : color;
+      c.beginPath();
+      c.arc(bx, by, r, 0, Math.PI * 2);
+      c.fill();
+      if (stripe) {
+        c.save();
+        c.beginPath();
+        c.arc(bx, by, r, 0, Math.PI * 2);
+        c.clip();
+        c.fillStyle = color;
+        c.fillRect(bx - r, by - r * 0.48, r * 2, r * 0.96);
+        c.restore();
+      }
+      if (num > 0) {
+        c.fillStyle = "#f8fafc";
+        c.beginPath();
+        c.arc(bx, by, r * 0.45, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#09090b";
+        c.font = `900 ${Math.round(r * 0.68)}px Outfit, sans-serif`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(String(num), bx, by + 0.5);
+      }
+      const hl = c.createRadialGradient(bx - r * 0.34, by - r * 0.34, 0.5, bx, by, r);
+      hl.addColorStop(0, "rgba(255,255,255,0.8)");
+      hl.addColorStop(0.32, "rgba(255,255,255,0.12)");
+      hl.addColorStop(1, "rgba(0,0,0,0.36)");
+      c.fillStyle = hl;
+      c.beginPath();
+      c.arc(bx, by, r, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+    }
+
+    function renderHero(now) {
+      if (!ui.startModal || !ui.startModal.classList.contains("hidden")) {
+        const t = now * 0.001;
+        c.clearRect(0, 0, W, H);
+
+        // Lit 3D pool table backdrop
+        const bg = c.createRadialGradient(W * 0.28, H * 0.45, 8, W * 0.4, H * 0.5, W * 0.78);
+        bg.addColorStop(0, "#179466");
+        bg.addColorStop(0.45, "#0a4c34");
+        bg.addColorStop(1, "#050b12");
+        c.fillStyle = bg;
+        c.fillRect(0, 0, W, H);
+
+        // Top mahogany rail & gold trim
+        c.fillStyle = "#4a1b0c";
+        c.fillRect(0, 0, W, 10);
+        c.fillStyle = "#d4a64a";
+        c.fillRect(0, 10, W, 2);
+
+        // Racked glossy balls on left
+        const rack = [
+          [74, 58, "#eab308", false, 1],
+          [94, 48, "#2563eb", false, 2],
+          [94, 68, "#dc2626", false, 3],
+          [114, 38, "#7c3aed", true, 12],
+          [114, 58, "#111827", false, 8],
+          [114, 78, "#f59e0b", true, 9],
+        ];
+        for (const [bx, by, col, str, num] of rack) {
+          drawHeroBall(bx, by, 10.5, col, str, num);
+        }
+
+        // Animated cue ball & 3D cue stick
+        const pull = (Math.sin(t * 2.2) * 0.5 + 0.5) * 9;
+        drawHeroBall(42, 84, 10.5, "#f8fafc", false, 0);
+        c.save();
+        c.lineCap = "round";
+        const cueG = c.createLinearGradient(28 - pull, 92 + pull * 0.4, 2, 108);
+        cueG.addColorStop(0, "#38bdf8");
+        cueG.addColorStop(0.12, "#fde68a");
+        cueG.addColorStop(0.7, "#b45309");
+        cueG.addColorStop(1, "#1e293b");
+        c.strokeStyle = cueG;
+        c.lineWidth = 5.5;
+        c.beginPath();
+        c.moveTo(28 - pull, 92 + pull * 0.4);
+        c.lineTo(0, 108);
+        c.stroke();
+        c.restore();
+
+        // Metallic 3D "8-BALL POOL" Emblem on right
+        c.save();
+        const tx = W * 0.69;
+        c.textAlign = "center";
+        c.fillStyle = "#34d399";
+        c.font = "800 10px Outfit, sans-serif";
+        c.fillText("3D BILLIARDS STUDIO", tx, H * 0.34);
+
+        const titleG = c.createLinearGradient(tx, H * 0.4, tx, H * 0.66);
+        titleG.addColorStop(0, "#fef9c3");
+        titleG.addColorStop(0.5, "#f5b942");
+        titleG.addColorStop(1, "#b45309");
+        c.fillStyle = titleG;
+        c.font = "900 25px Outfit, sans-serif";
+        c.shadowColor = "rgba(0,0,0,0.75)";
+        c.shadowBlur = 8;
+        c.fillText("8-BALL POOL", tx, H * 0.58);
+
+        c.shadowBlur = 0;
+        c.fillStyle = "#cbd5e1";
+        c.font = "700 11px Outfit, sans-serif";
+        c.fillText("🎱 TAPZONE TOURNAMENT", tx, H * 0.77);
+        c.restore();
+      }
+      requestAnimationFrame(renderHero);
+    }
+    requestAnimationFrame(renderHero);
+  })();
 
   /* ==================== Init ==================== */
   setupRack();
