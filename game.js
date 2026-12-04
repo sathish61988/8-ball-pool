@@ -258,6 +258,13 @@
 
   const ui = {
     modeBadge: document.getElementById("modeBadge"),
+    hudCoins: document.getElementById("hudCoins"),
+    hudWallet: document.getElementById("hudWallet"),
+    modalBalanceLine: document.getElementById("modalBalanceLine"),
+    soloLimitSub: document.getElementById("soloLimitSub"),
+    tourneyLimitSub: document.getElementById("tourneyLimitSub"),
+    friendIdInput: document.getElementById("friendIdInput"),
+    btnShareChallenge: document.getElementById("btnShareChallenge"),
     onlinePill: document.getElementById("onlinePill"),
     onlineCount: document.getElementById("onlineCount"),
     btnSfxToggle: document.getElementById("btnSfxToggle"),
@@ -281,9 +288,10 @@
     btnProAim: document.getElementById("btnProAim"),
     startModal: document.getElementById("startModal"),
     diffRow: document.getElementById("diffRow"),
-    btnStartAI: document.getElementById("btnStartAI"),
-    btnStart2P: document.getElementById("btnStart2P"),
     btnStartFree: document.getElementById("btnStartFree"),
+    btnStartSolo: document.getElementById("btnStartSolo"),
+    btnStartFriend: document.getElementById("btnStartFriend"),
+    btnStartTourney: document.getElementById("btnStartTourney"),
     gameOverModal: document.getElementById("gameOverModal"),
     resultTrophy: document.getElementById("resultTrophy"),
     gameOverTitle: document.getElementById("gameOverTitle"),
@@ -299,8 +307,10 @@
   const audio = new PoolAudio();
 
   const state = {
-    mode: "ai", // "ai" | "2p" | "free"
+    mode: "free", // "free" | "solo" | "friend" | "tournament"
     difficulty: "medium", // "easy" | "medium" | "hard"
+    tournamentRound: 1, // 1 = Semifinal, 2 = Final
+    friendId: "",
     matchActive: false,
     paused: false,
     gameOver: false,
@@ -372,10 +382,19 @@
     return state.balls.filter((b) => !b.pocketed && getGroupOfBall(b.id) === group);
   }
 
+  function isAIMode() {
+    return state.mode !== "2p";
+  }
+
   function getPlayerLabel(p) {
-    if (state.mode === "ai") return p === 1 ? "You" : state.difficulty === "easy" ? "Casual Bot" : state.difficulty === "hard" ? "Master Bot" : "Pro Bot";
-    if (state.mode === "free") return "Practice";
-    return p === 1 ? "Player 1" : "Player 2";
+    if (p === 1) return "You";
+    if (state.mode === "tournament") {
+      return state.tournamentRound === 1 ? "Semi Bot" : "Master Bot";
+    }
+    if (state.mode === "friend" && state.friendId) {
+      return `Rival (${state.friendId.slice(0, 6)})`;
+    }
+    return state.difficulty === "easy" ? "Casual Bot" : state.difficulty === "hard" ? "Master Bot" : "Pro Bot";
   }
 
   function renderPips(container, group) {
@@ -404,10 +423,10 @@
 
   function updateHUD() {
     ui.p1Name.textContent = getPlayerLabel(1);
-    ui.p2Name.textContent = state.mode === "free" ? "Solo Table" : getPlayerLabel(2);
+    ui.p2Name.textContent = getPlayerLabel(2);
 
     ui.p1Card.classList.toggle("active", state.matchActive && state.currentPlayer === 1);
-    ui.p2Card.classList.toggle("active", state.matchActive && state.currentPlayer === 2 && state.mode !== "free");
+    ui.p2Card.classList.toggle("active", state.matchActive && state.currentPlayer === 2);
 
     const g1 = state.groups[1];
     const g2 = state.groups[2];
@@ -436,7 +455,7 @@
       ui.btnProAim.classList.remove("unlocked");
       ui.btnProAim.innerHTML = "<span>🎯 Unlock Pro Aim Line</span>";
     }
-    ui.btnProAim.classList.toggle("hidden", state.mode === "2p");
+    ui.btnProAim.classList.toggle("hidden", state.mode !== "free");
   }
 
   /* ==================== Rack Setup ==================== */
@@ -508,9 +527,15 @@
     state.balls = balls;
   }
 
-  function startMatch(mode) {
+  function startMatch(mode, opts = {}) {
     clearTimeout(state.aiTimer);
     state.mode = mode;
+    if (!opts.keepRound) {
+      state.tournamentRound = 1;
+    }
+    if (opts.friendId !== undefined) {
+      state.friendId = opts.friendId;
+    }
     state.matchActive = true;
     state.paused = false;
     state.gameOver = false;
@@ -536,10 +561,35 @@
     ui.gameOverModal.classList.add("hidden");
     ui.btnPauseGame.classList.remove("hidden");
 
-    const modeTitle = mode === "ai" ? `VS ${getPlayerLabel(2)}` : mode === "2p" ? "Pass & Play (2P)" : "Free Play";
+    const modeTitle =
+      mode === "free"
+        ? "Free Play (AI)"
+        : mode === "solo"
+        ? "Solo Prize (-100 🪙)"
+        : mode === "friend"
+        ? "1v1 Friend Challenge"
+        : `Tournament • ${state.tournamentRound === 1 ? "Semifinal" : "Final"}`;
     ui.modeBadge.textContent = modeTitle;
-    setStatus("Drag to aim & pull back to break");
+    setStatus(
+      mode === "tournament"
+        ? `${state.tournamentRound === 1 ? "Semifinal" : "Championship Final"}: Pull back to break!`
+        : "Drag to aim & pull back to break"
+    );
     updateHUD();
+  }
+
+  async function tryEnterAndStart(mode) {
+    if (global.TapZonePoolEconomy) {
+      const friendId = ui.friendIdInput ? ui.friendIdInput.value.trim() : "";
+      const res = await global.TapZonePoolEconomy.enterMatch(mode, friendId);
+      if (!res || !res.ok) {
+        showToast((res && res.error) || "Cannot enter match right now");
+        return;
+      }
+      startMatch(mode, { friendId: res.friendId || friendId });
+    } else {
+      startMatch(mode);
+    }
   }
 
   /* ==================== Physics Engine ==================== */
@@ -736,30 +786,50 @@
 
   /* ==================== Official 8-Ball Rules ==================== */
   function finishMatch(winner, reason) {
+    // Handle 4-Player Quick Tournament Semifinal -> Final progression
+    if (state.mode === "tournament" && state.tournamentRound === 1 && winner === 1) {
+      audio.winFanfare();
+      showToast("🏆 Semifinal Won! Advancing to Final...");
+      state.matchActive = false;
+      clearTimeout(state.aiTimer);
+      setTimeout(() => {
+        state.tournamentRound = 2;
+        startMatch("tournament", { keepRound: true });
+      }, 1500);
+      return;
+    }
+
     state.gameOver = true;
     state.matchActive = false;
     state.phase = "aim";
     clearTimeout(state.aiTimer);
 
-    const humanWon = state.mode === "ai" ? winner === 1 : true;
+    const humanWon = winner === 1;
     if (humanWon) audio.winFanfare();
     else audio.foulTone();
 
-    ui.resultTrophy.textContent = state.mode === "ai" ? (winner === 1 ? "🏆" : "🤖") : "🏆";
+    ui.resultTrophy.textContent = humanWon ? "🏆" : "🤖";
     ui.gameOverTitle.textContent =
-      state.mode === "free"
-        ? "Rack Cleared!"
-        : state.mode === "ai"
-        ? winner === 1
-          ? "You Win!"
-          : `${getPlayerLabel(2)} Wins`
-        : `${getPlayerLabel(winner)} Wins!`;
+      state.mode === "tournament" && humanWon
+        ? "🏆 Tournament Champion!"
+        : humanWon
+        ? "You Win!"
+        : `${getPlayerLabel(2)} Wins`;
     ui.gameOverReason.textContent = reason;
     ui.statTime.textContent = formatTime(state.matchElapsed);
     ui.statShots.textContent = String(state.totalShots);
     ui.statPotted.textContent = String(state.totalPotted);
     ui.gameOverModal.classList.remove("hidden");
     updateHUD();
+
+    if (global.TapZonePoolEconomy) {
+      global.TapZonePoolEconomy.recordMatchEnd(state.mode, humanWon).then((prizeText) => {
+        if (prizeText) {
+          showToast(prizeText);
+          ui.gameOverReason.textContent = `${reason} • ${prizeText}`;
+        }
+      });
+    }
   }
 
   function respawnCueBallDefault() {
@@ -803,27 +873,6 @@
     const myGroup = state.groups[p];
     const potted = rec.pottedIds;
     const potted8 = potted.includes(8);
-
-    // Free Play mode
-    if (state.mode === "free") {
-      if (rec.scratched) {
-        respawnCueBallDefault();
-        state.phase = "ballInHand";
-        setStatus("Scratch! Tap table to place cue ball");
-      } else {
-        const remainingObj = state.balls.filter((b) => b.id !== 0 && !b.pocketed).length;
-        if (remainingObj === 0) {
-          finishMatch(1, "All 15 object balls cleared in Free Play!");
-          return;
-        }
-        state.phase = "aim";
-        setStatus(potted.length > 0 ? "Nice shot! Keep going" : "Drag to aim & shoot");
-      }
-      state.isBreakShot = false;
-      state.shotClock = SHOT_CLOCK_SECONDS;
-      updateHUD();
-      return;
-    }
 
     // Check 8-ball potted
     if (potted8) {
@@ -892,7 +941,7 @@
 
     if (keepTurn) {
       state.phase = "aim";
-      if (state.mode === "ai" && state.currentPlayer === 2) {
+      if (isAIMode() && state.currentPlayer === 2) {
         scheduleAI();
       } else {
         setStatus(`${getPlayerLabel(p)} potted a ball — shoot again!`);
@@ -900,7 +949,7 @@
     } else {
       state.currentPlayer = opp;
       state.phase = "aim";
-      if (state.mode === "ai" && state.currentPlayer === 2) {
+      if (isAIMode() && state.currentPlayer === 2) {
         scheduleAI();
       } else {
         setStatus(`${getPlayerLabel(opp)}'s turn`);
@@ -910,7 +959,7 @@
   }
 
   function beginTurnWithBallInHand(reason) {
-    if (state.mode === "ai" && state.currentPlayer === 2) {
+    if (isAIMode() && state.currentPlayer === 2) {
       state.phase = "aiThinking";
       setStatus(`${reason} AI placing cue ball...`);
       updateHUD();
@@ -1165,7 +1214,7 @@
 
   function isHumanTurn() {
     if (!state.matchActive || state.paused || state.gameOver) return false;
-    if (state.mode === "ai" && state.currentPlayer === 2) return false;
+    if (isAIMode() && state.currentPlayer === 2) return false;
     return state.phase === "aim" || state.phase === "ballInHand";
   }
 
@@ -1572,7 +1621,7 @@
         state.matchElapsed += dt;
         if (state.phase === "aim" || state.phase === "ballInHand") {
           state.shotClock = Math.max(0, state.shotClock - dt);
-          if (state.shotClock <= 0 && state.mode !== "free") {
+          if (state.shotClock <= 0) {
             // 20-second shot clock expired -> Foul
             audio.foulTone();
             const opp = state.currentPlayer === 1 ? 2 : 1;
@@ -1607,9 +1656,33 @@
     ui.diffRow.querySelectorAll(".diff-btn").forEach((el) => el.classList.toggle("active", el === btn));
   });
 
-  ui.btnStartAI.addEventListener("click", () => startMatch("ai"));
-  ui.btnStart2P.addEventListener("click", () => startMatch("2p"));
-  ui.btnStartFree.addEventListener("click", () => startMatch("free"));
+  ui.btnStartFree.addEventListener("click", () => tryEnterAndStart("free"));
+  ui.btnStartSolo.addEventListener("click", () => tryEnterAndStart("solo"));
+  ui.btnStartFriend.addEventListener("click", () => tryEnterAndStart("friend"));
+  ui.btnStartTourney.addEventListener("click", () => tryEnterAndStart("tournament"));
+
+  if (ui.btnShareChallenge) {
+    ui.btnShareChallenge.addEventListener("click", () => {
+      const shareUrl = global.TapZonePoolEconomy
+        ? global.TapZonePoolEconomy.buildChallengeShareUrl()
+        : "https://t.me/share/url?url=" + encodeURIComponent(global.location.href);
+      try {
+        if (global.Telegram?.WebApp?.openTelegramLink) {
+          global.Telegram.WebApp.openTelegramLink(shareUrl);
+          return;
+        }
+      } catch (_) {}
+      global.open(shareUrl, "_blank");
+    });
+  }
+
+  try {
+    const qParams = new URLSearchParams(global.location.search);
+    const qFriend = qParams.get("friend");
+    if (qFriend && ui.friendIdInput) {
+      ui.friendIdInput.value = qFriend;
+    }
+  } catch (_) {}
 
   ui.btnMenu.addEventListener("click", () => {
     state.paused = true;
@@ -1636,7 +1709,7 @@
   ui.btnPlayAgain.addEventListener("click", () => {
     ui.gameOverModal.classList.add("hidden");
     showInterstitialAd(audio).then(() => {
-      startMatch(state.mode);
+      tryEnterAndStart(state.mode);
     });
   });
 
@@ -1656,7 +1729,7 @@
     },
     onResume() {
       state.paused = false;
-      if (state.matchActive && !state.gameOver && state.mode === "ai" && state.currentPlayer === 2 && state.phase === "aiThinking") {
+      if (state.matchActive && !state.gameOver && isAIMode() && state.currentPlayer === 2 && state.phase === "aiThinking") {
         scheduleAI();
       }
     },
@@ -1669,6 +1742,23 @@
       startMatch(state.mode);
     },
   };
+
+  if (global.TapZonePoolEconomy && typeof global.TapZonePoolEconomy.subscribe === "function") {
+    global.TapZonePoolEconomy.subscribe((econ) => {
+      if (!econ) return;
+      if (ui.hudCoins) ui.hudCoins.textContent = econ.coins.toLocaleString("en-IN");
+      if (ui.hudWallet) ui.hudWallet.textContent = econ.wallet.toFixed(2);
+      if (ui.modalBalanceLine) {
+        ui.modalBalanceLine.textContent = `🪙 ${econ.coins.toLocaleString("en-IN")} Coins • ₹${econ.wallet.toFixed(2)} Wallet`;
+      }
+      if (ui.soloLimitSub) {
+        ui.soloLimitSub.textContent = `Win +₹0.25 Wallet • ${econ.soloWinsToday}/${econ.soloMaxWins} wins today`;
+      }
+      if (ui.tourneyLimitSub) {
+        ui.tourneyLimitSub.textContent = `Semifinal + Final • Win +₹0.75 • ${econ.tourneyWinsToday}/${econ.tourneyMaxWins} today`;
+      }
+    });
+  }
 
   if (global.TapZonePresence && typeof global.TapZonePresence.subscribeOnline === "function") {
     global.TapZonePresence.subscribeOnline((summary) => {

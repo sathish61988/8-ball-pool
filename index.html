@@ -32,6 +32,8 @@
       </div>
 
       <div class="hud-actions">
+        <span class="econ-pill coins" id="hudCoinsPill" title="Coins">🪙 <span id="hudCoins">100</span></span>
+        <span class="econ-pill wallet" id="hudWalletPill" title="Wallet">₹<span id="hudWallet">0.00</span></span>
         <span class="online-pill hidden" id="onlinePill" title="Players Online">
           <span class="online-dot"></span>
           <span id="onlineCount">1</span>
@@ -107,10 +109,10 @@
 
   <!-- Start / Mode Selection Modal -->
   <div id="startModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="startTitle">
-    <div class="modal-card">
+    <div class="modal-card modal-card--wide">
       <div class="modal-eight-logo">8</div>
       <h2 id="startTitle" class="modal-title">8-Ball Pool</h2>
-      <p class="modal-sub">Official rules • 20s Shot Clock • 60fps Physics</p>
+      <p class="modal-sub" id="modalBalanceLine">🪙 100 Coins • ₹0.00 Wallet</p>
 
       <div class="mode-section">
         <div class="section-label">AI Difficulty</div>
@@ -122,14 +124,36 @@
       </div>
 
       <div class="mode-actions">
-        <button id="btnStartAI" class="primary-btn" type="button">🎱 Play vs Smart AI</button>
-        <button id="btnStart2P" class="secondary-btn" type="button">👥 Pass &amp; Play (2P)</button>
-        <button id="btnStartFree" class="secondary-btn accent" type="button">🎯 Free Play (Practice)</button>
+        <button id="btnStartFree" class="mode-tile mode-tile--free" type="button">
+          <span class="mode-tile-title">🎱 Free Play</span>
+          <span class="mode-tile-sub">Unlimited free practice vs AI</span>
+        </button>
+
+        <button id="btnStartSolo" class="mode-tile mode-tile--solo" type="button">
+          <span class="mode-tile-title">💰 Solo Prize Match <span class="mode-cost">-100 🪙</span></span>
+          <span class="mode-tile-sub" id="soloLimitSub">Win +₹0.25 Wallet • 0/5 wins today</span>
+        </button>
+
+        <div class="friend-box">
+          <div class="friend-row">
+            <input id="friendIdInput" class="friend-input" type="text" placeholder="Friend Telegram ID (e.g. 123456)" />
+            <button id="btnShareChallenge" class="share-tg-btn" type="button" title="Invite via Telegram">📣 Share</button>
+          </div>
+          <button id="btnStartFriend" class="mode-tile mode-tile--friend" type="button">
+            <span class="mode-tile-title">⚔️ 1v1 Friend Challenge <span class="mode-cost">-200 🪙</span></span>
+            <span class="mode-tile-sub">Win +₹0.45 Wallet • Max 2/day per friend</span>
+          </button>
+        </div>
+
+        <button id="btnStartTourney" class="mode-tile mode-tile--tourney" type="button">
+          <span class="mode-tile-title">🏆 4-Player Quick Tournament <span class="mode-cost">-250 🪙</span></span>
+          <span class="mode-tile-sub" id="tourneyLimitSub">Semifinal + Final • Win +₹0.75 • 0/2 today</span>
+        </button>
       </div>
 
       <div class="rules-mini">
         <span>• Solids (1–7) vs Stripes (9–15) assigned on first legal pot</span>
-        <span>• Match &amp; shot timers start after your first break shot</span>
+        <span>• Match &amp; 20s shot timers start after your first break shot</span>
       </div>
     </div>
   </div>
@@ -168,6 +192,7 @@
 
   <!-- TapZone Arcade Standard Integrations -->
   <script src="presence.js" data-game="8-Ball Pool"></script>
+  <script src="economy.js"></script>
   <script src="tz-nav-pause.js"></script>
   <script src="game.js"></script>
 </body>
