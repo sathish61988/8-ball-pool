@@ -1,13 +1,13 @@
 :root {
-  --bg-deep: #05120f;
-  --bg-radial: #0b2920;
-  --panel-bg: rgba(8, 22, 18, 0.86);
-  --panel-border: rgba(52, 211, 153, 0.22);
+  --bg-deep: #060911;
+  --bg-radial: #141c2f;
+  --panel-bg: rgba(14, 18, 30, 0.78);
+  --panel-border: rgba(212, 166, 74, 0.28);
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
   --accent-emerald: #10b981;
   --accent-cyan: #00f0ff;
-  --accent-gold: #f59e0b;
+  --accent-gold: #f5b942;
   --accent-red: #ef4444;
 }
 
@@ -180,9 +180,12 @@ html, body {
 }
 
 .player-card {
-  background: var(--panel-bg);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(18, 23, 38, 0.82), rgba(10, 13, 22, 0.88));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(212, 166, 74, 0.28);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
   padding: 6px 8px;
   display: flex;
   flex-direction: column;
@@ -193,8 +196,8 @@ html, body {
 }
 
 .player-card.active {
-  border-color: rgba(16, 185, 129, 0.75);
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.22);
+  border-color: rgba(245, 185, 66, 0.8);
+  box-shadow: 0 0 18px rgba(245, 185, 66, 0.24), inset 0 1px 0 rgba(253, 230, 138, 0.16);
 }
 
 .player-top {

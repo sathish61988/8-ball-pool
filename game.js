@@ -469,6 +469,8 @@
       pocketed: false,
       color: BALL_COLORS[id],
       stripe: id >= 9 && id <= 15,
+      rollAngle: Math.random() * Math.PI * 2,
+      rollPhase: 0,
     };
   }
 
@@ -652,6 +654,11 @@
         if (b.pocketed) continue;
         b.x += b.vx * dtFrac;
         b.y += b.vy * dtFrac;
+        const spd = Math.hypot(b.vx, b.vy);
+        if (spd > 0.04) {
+          b.rollAngle = Math.atan2(b.vy, b.vx);
+          b.rollPhase += (spd * dtFrac) / BALL_R;
+        }
 
         // Check pocket capture
         const pocket = isPocketNear(b.x, b.y);
@@ -1315,92 +1322,128 @@
   }
 
   function drawTable() {
-    // Outer wooden rails
+    // Rich mahogany wood rails with 3D bevel
     const woodGrad = ctx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
-    woodGrad.addColorStop(0, "#5c2d16");
-    woodGrad.addColorStop(0.5, "#3f1d0d");
-    woodGrad.addColorStop(1, "#2a1207");
+    woodGrad.addColorStop(0, "#6e2c15");
+    woodGrad.addColorStop(0.35, "#4a1b0c");
+    woodGrad.addColorStop(0.7, "#3a1408");
+    woodGrad.addColorStop(1, "#240b04");
     ctx.fillStyle = woodGrad;
     ctx.beginPath();
     ctx.roundRect(0, 0, CANVAS_W, CANVAS_H, 18);
     ctx.fill();
 
-    // Brass corner accents
-    ctx.fillStyle = "#d4a64a";
+    // Outer rail specular bevel
+    ctx.strokeStyle = "rgba(253, 230, 138, 0.22)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(1, 1, CANVAS_W - 2, CANVAS_H - 2, 17);
+    ctx.stroke();
+
+    // Metallic gold corner castings
     const corners = [
       [0, 0],
-      [CANVAS_W - 22, 0],
-      [0, CANVAS_H - 22],
-      [CANVAS_W - 22, CANVAS_H - 22],
+      [CANVAS_W - 24, 0],
+      [0, CANVAS_H - 24],
+      [CANVAS_W - 24, CANVAS_H - 24],
     ];
     for (const [cx, cy] of corners) {
+      const goldGrad = ctx.createLinearGradient(cx, cy, cx + 24, cy + 24);
+      goldGrad.addColorStop(0, "#fef08a");
+      goldGrad.addColorStop(0.45, "#d4a64a");
+      goldGrad.addColorStop(1, "#855e18");
+      ctx.fillStyle = goldGrad;
       ctx.beginPath();
-      ctx.roundRect(cx, cy, 22, 22, 6);
+      ctx.roundRect(cx, cy, 24, 24, 7);
       ctx.fill();
     }
 
-    // Diamond sights along rails
-    ctx.fillStyle = "#e2c078";
+    // Inlaid mother-of-pearl diamond sights along rails
     for (let i = 1; i <= 3; i++) {
       const x = RAIL + (TABLE_W * i) / 4;
-      ctx.beginPath();
-      ctx.arc(x, RAIL * 0.48, 2.2, 0, Math.PI * 2);
-      ctx.arc(x, CANVAS_H - RAIL * 0.48, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+      drawDiamondSight(x, RAIL * 0.48);
+      drawDiamondSight(x, CANVAS_H - RAIL * 0.48);
     }
     for (let i = 1; i <= 7; i++) {
       if (i === 4) continue;
       const y = RAIL + (TABLE_H * i) / 8;
-      ctx.beginPath();
-      ctx.arc(RAIL * 0.48, y, 2.2, 0, Math.PI * 2);
-      ctx.arc(CANVAS_W - RAIL * 0.48, y, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+      drawDiamondSight(RAIL * 0.48, y);
+      drawDiamondSight(CANVAS_W - RAIL * 0.48, y);
     }
 
     // Cushion lip shadow
-    ctx.fillStyle = "#063b29";
-    ctx.fillRect(RAIL - 4, RAIL - 4, TABLE_W + 8, TABLE_H + 8);
+    ctx.fillStyle = "#042b1d";
+    ctx.fillRect(RAIL - 5, RAIL - 5, TABLE_W + 10, TABLE_H + 10);
 
-    // Tournament felt
+    // Tournament felt with overhead volumetric pool-lamp lighting
     const feltGrad = ctx.createRadialGradient(
       CANVAS_W / 2,
       CANVAS_H * 0.42,
-      30,
+      24,
       CANVAS_W / 2,
       CANVAS_H / 2,
-      TABLE_H * 0.65
+      TABLE_H * 0.68
     );
-    feltGrad.addColorStop(0, "#127c56");
-    feltGrad.addColorStop(0.7, "#0b5e40");
-    feltGrad.addColorStop(1, "#07422d");
+    feltGrad.addColorStop(0, "#179466");
+    feltGrad.addColorStop(0.55, "#0d6947");
+    feltGrad.addColorStop(1, "#063b27");
     ctx.fillStyle = feltGrad;
     ctx.fillRect(RAIL, RAIL, TABLE_W, TABLE_H);
 
+    // Subtle felt weave micro-texture & inner rail shadow
+    ctx.save();
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(RAIL + 2, RAIL + 2, TABLE_W - 4, TABLE_H - 4);
+    ctx.restore();
+
     // Head string & foot spot
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(RAIL, RAIL + TABLE_H * 0.75);
     ctx.lineTo(RAIL + TABLE_W, RAIL + TABLE_H * 0.75);
     ctx.stroke();
 
-    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.26)";
     ctx.beginPath();
-    ctx.arc(RAIL + TABLE_W / 2, RAIL + TABLE_H * 0.25, 3, 0, Math.PI * 2);
+    ctx.arc(RAIL + TABLE_W / 2, RAIL + TABLE_H * 0.25, 3.2, 0, Math.PI * 2);
     ctx.fill();
 
-    // 6 Pockets
+    // 6 Pockets with gold-trimmed leather collars
     for (const p of POCKETS) {
-      ctx.fillStyle = "#1a0b04";
+      ctx.fillStyle = "#4a250d";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r + 2.5, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.r + 3.2, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "#030712";
+      ctx.strokeStyle = "rgba(212, 166, 74, 0.45)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r + 2.6, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const pGrad = ctx.createRadialGradient(p.x, p.y, p.r * 0.2, p.x, p.y, p.r);
+      pGrad.addColorStop(0, "#010308");
+      pGrad.addColorStop(1, "#090f1d");
+      ctx.fillStyle = pGrad;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  function drawDiamondSight(x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.PI / 4);
+    const g = ctx.createLinearGradient(-3, -3, 3, 3);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.5, "#e2e8f0");
+    g.addColorStop(1, "#cbd5e1");
+    ctx.fillStyle = g;
+    ctx.fillRect(-2.4, -2.4, 4.8, 4.8);
+    ctx.restore();
   }
 
   function drawBall(b, scale = 1, alpha = 1) {
@@ -1408,10 +1451,15 @@
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // Drop shadow
-    ctx.fillStyle = "rgba(0, 0, 0, 0.36)";
+    // Soft directional table shadow away from overhead center lamp
+    const lx = (b.x - CANVAS_W * 0.5) * 0.018;
+    const ly = (b.y - CANVAS_H * 0.45) * 0.018 + 2.6;
+    const shGrad = ctx.createRadialGradient(b.x + lx, b.y + ly, r * 0.3, b.x + lx, b.y + ly, r * 1.18);
+    shGrad.addColorStop(0, "rgba(0, 0, 0, 0.48)");
+    shGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = shGrad;
     ctx.beginPath();
-    ctx.arc(b.x + 2, b.y + 3, r, 0, Math.PI * 2);
+    ctx.arc(b.x + lx, b.y + ly, r * 1.18, 0, Math.PI * 2);
     ctx.fill();
 
     // Base sphere
@@ -1420,46 +1468,68 @@
     ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // Stripe band
+    const rollAng = b.rollAngle || 0;
+    const rollShift = Math.sin(b.rollPhase || 0) * r * 0.28;
+
+    // Rotating stripe band
     if (b.stripe) {
       ctx.save();
       ctx.beginPath();
       ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
       ctx.clip();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(rollAng);
       ctx.fillStyle = b.color;
-      ctx.fillRect(b.x - r, b.y - r * 0.5, r * 2, r);
+      ctx.fillRect(-r, -r * 0.5 + rollShift * 0.35, r * 2, r);
       ctx.restore();
     }
 
-    // Number circle on object balls
+    // Rotating number disc on object balls
     if (b.id > 0) {
+      const nx = b.x + Math.cos(rollAng) * rollShift * 0.45;
+      const ny = b.y + Math.sin(rollAng) * rollShift * 0.45;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
+      ctx.clip();
       ctx.fillStyle = "#f8fafc";
       ctx.beginPath();
-      ctx.arc(b.x, b.y, r * 0.46, 0, Math.PI * 2);
+      ctx.arc(nx, ny, r * 0.44, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = "#09090b";
-      ctx.font = `800 ${Math.max(7, Math.round(r * 0.68))}px Outfit, sans-serif`;
+      ctx.font = `800 ${Math.max(7, Math.round(r * 0.66))}px Outfit, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(String(b.id), b.x, b.y + 0.5);
+      ctx.fillText(String(b.id), nx, ny + 0.5);
+      ctx.restore();
     } else {
-      // Cue ball red training dot
-      ctx.fillStyle = "rgba(220, 38, 38, 0.65)";
+      // Cue ball rotating red spin dot
+      const dx = Math.cos(rollAng + (b.rollPhase || 0)) * r * 0.34;
+      const dy = Math.sin(rollAng + (b.rollPhase || 0)) * r * 0.34;
+      ctx.fillStyle = "rgba(220, 38, 38, 0.72)";
       ctx.beginPath();
-      ctx.arc(b.x + r * 0.25, b.y - r * 0.22, r * 0.16, 0, Math.PI * 2);
+      ctx.arc(b.x + dx, b.y + dy, r * 0.16, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Glossy specular highlight
-    const hl = ctx.createRadialGradient(b.x - r * 0.32, b.y - r * 0.34, 0.5, b.x, b.y, r);
-    hl.addColorStop(0, "rgba(255, 255, 255, 0.55)");
-    hl.addColorStop(0.35, "rgba(255, 255, 255, 0.08)");
-    hl.addColorStop(1, "rgba(0, 0, 0, 0.22)");
+    // 3D spherical shading & dual glossy specular reflections
+    const hl = ctx.createRadialGradient(b.x - r * 0.34, b.y - r * 0.36, 0.4, b.x, b.y, r);
+    hl.addColorStop(0, "rgba(255, 255, 255, 0.75)");
+    hl.addColorStop(0.24, "rgba(255, 255, 255, 0.16)");
+    hl.addColorStop(0.68, "rgba(0, 0, 0, 0)");
+    hl.addColorStop(1, "rgba(0, 0, 0, 0.36)");
     ctx.fillStyle = hl;
     ctx.beginPath();
     ctx.arc(b.x, b.y, r, 0, Math.PI * 2);
     ctx.fill();
+
+    // Crisp rim catchlight
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+    ctx.lineWidth = 0.7;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, r - 0.35, 0, Math.PI * 2);
+    ctx.stroke();
 
     ctx.restore();
   }
@@ -1518,7 +1588,7 @@
     }
     ctx.restore();
 
-    // Cue stick behind cue ball, pulling back with power
+    // 3D Carved Cue Stick with Power-Tension Glow
     const pullback = 14 + state.aim.power * 52;
     const stickLen = 175;
     const tipX = cue.x - dx * pullback;
@@ -1529,24 +1599,30 @@
     ctx.save();
     ctx.lineCap = "round";
 
+    if (state.aim.power > 0.04) {
+      ctx.shadowColor = state.aim.power > 0.7 ? "rgba(245, 158, 11, 0.85)" : "rgba(0, 240, 255, 0.7)";
+      ctx.shadowBlur = 8 + state.aim.power * 14;
+    }
+
     // Shadow
-    ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.42)";
+    ctx.lineWidth = 7.5;
     ctx.beginPath();
-    ctx.moveTo(tipX + 2, tipY + 4);
-    ctx.lineTo(buttX + 2, buttY + 4);
+    ctx.moveTo(tipX + 2.5, tipY + 4.5);
+    ctx.lineTo(buttX + 2.5, buttY + 4.5);
     ctx.stroke();
 
-    // Maple shaft & dark butt gradient
+    // Maple shaft, brushed-gold collar & dark mahogany butt
     const cueGrad = ctx.createLinearGradient(tipX, tipY, buttX, buttY);
-    cueGrad.addColorStop(0, "#38bdf8"); // chalked tip
-    cueGrad.addColorStop(0.03, "#f8fafc"); // ferrule
-    cueGrad.addColorStop(0.06, "#fde68a"); // maple
-    cueGrad.addColorStop(0.6, "#d97706");
-    cueGrad.addColorStop(0.62, "#1e293b"); // grip wrap
-    cueGrad.addColorStop(1, "#0f172a");
+    cueGrad.addColorStop(0, "#38bdf8");
+    cueGrad.addColorStop(0.03, "#f8fafc");
+    cueGrad.addColorStop(0.06, "#fde68a");
+    cueGrad.addColorStop(0.54, "#d97706");
+    cueGrad.addColorStop(0.56, "#f5b942");
+    cueGrad.addColorStop(0.58, "#1e293b");
+    cueGrad.addColorStop(1, "#090d16");
     ctx.strokeStyle = cueGrad;
-    ctx.lineWidth = 5.5;
+    ctx.lineWidth = 5.8;
     ctx.beginPath();
     ctx.moveTo(tipX, tipY);
     ctx.lineTo(buttX, buttY);
@@ -1558,14 +1634,22 @@
     ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     drawTable();
 
-    // Pocket drop animations
+    // Pocket drop animations + glowing ripple shockwaves
     for (let i = state.pocketAnims.length - 1; i >= 0; i--) {
       const a = state.pocketAnims[i];
-      a.progress += 0.085;
+      a.progress += 0.08;
       if (a.progress >= 1) {
         state.pocketAnims.splice(i, 1);
         continue;
       }
+      ctx.save();
+      ctx.strokeStyle = `rgba(245, 185, 66, ${(1 - a.progress) * 0.75})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(a.tx, a.ty, BALL_R + a.progress * 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
       const bx = a.x + (a.tx - a.x) * a.progress;
       const by = a.y + (a.ty - a.y) * a.progress;
       drawBall({ id: a.id, x: bx, y: by, color: a.color, stripe: a.stripe }, 1 - a.progress * 0.6, 1 - a.progress);
