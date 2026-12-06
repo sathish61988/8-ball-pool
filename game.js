@@ -293,11 +293,11 @@
 
   /* ==================== Monetag Ad Wrappers ==================== */
   function showInterstitialAd(audio) {
-    const sdkFn = typeof global.show_12401858 === "function" ? global.show_12401858 : null;
-    if (!sdkFn) return Promise.resolve(false);
+    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
+    if (!adController) return Promise.resolve(false);
     if (audio) audio.pauseForAd();
     try {
-      const adPromise = Promise.resolve(sdkFn());
+      const adPromise = adController.show();
       const timeout = new Promise((resolve) => setTimeout(resolve, 10000));
       return Promise.race([adPromise, timeout])
         .then(() => {
@@ -315,14 +315,14 @@
   }
 
   function showRewardedAd(audio, onToast) {
-    const sdkFn = typeof global.show_12401858 === "function" ? global.show_12401858 : null;
-    if (!sdkFn) {
+    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
+    if (!adController) {
       if (onToast) onToast("🎯 Pro Aim Line unlocked!");
       return Promise.resolve({ watched: true, fallback: true });
     }
     if (audio) audio.pauseForAd();
     try {
-      const adPromise = Promise.resolve(sdkFn());
+      const adPromise = adController.show();
       const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000));
       return Promise.race([adPromise, timeout])
         .then(() => {
