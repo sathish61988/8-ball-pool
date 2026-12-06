@@ -50,19 +50,55 @@
     global.location.href = lobbyUrl;
   }
 
-  // 1. Enable Telegram WebApp BackButton (shows <- instead of X)
-  try {
-    if (tg && tg.BackButton) {
-      tg.BackButton.show();
-      tg.BackButton.onClick(goToLobby);
+  function closeOpenModalIfAny() {
+    const tzPause = document.getElementById("tzPauseModal");
+    if (tzPause && !tzPause.classList.contains("hidden")) {
+      handleResume();
+      return true;
     }
-  } catch (_) {}
+    const openModals = Array.from(document.querySelectorAll(".modal:not(.hidden), .modal-backdrop:not(.hidden), [role='dialog']:not(.hidden)"))
+      .filter((m) => m.id !== "startModal");
+    if (openModals.length > 0) {
+      const top = openModals[openModals.length - 1];
+      const closeBtn = top.querySelector("[id*='Close'], [id*='close'], [id*='Cancel'], [id*='cancel'], .modal-close-btn, .tz-prize-close");
+      if (closeBtn) closeBtn.click();
+      else top.classList.add("hidden");
+      return true;
+    }
+    return false;
+  }
+
+  function handleBackAction() {
+    if (closeOpenModalIfAny()) {
+      try { global.history.pushState({ tzGame: true }, "", global.location.href); } catch (_) {}
+      return;
+    }
+    goToLobby();
+  }
+
+  // 1. Enable Telegram WebApp BackButton (shows <- instead of X)
+  function bindTelegramBackButton() {
+    try {
+      const webApp = global.Telegram && global.Telegram.WebApp;
+      if (webApp && webApp.BackButton) {
+        webApp.BackButton.show();
+        if (typeof webApp.BackButton.offClick === "function") {
+          webApp.BackButton.offClick(handleBackAction);
+        }
+        webApp.BackButton.onClick(handleBackAction);
+      }
+    } catch (_) {}
+  }
+  bindTelegramBackButton();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bindTelegramBackButton);
+  }
 
   // 2. Android Hardware Back Button (pushState + popstate)
   try {
     global.history.pushState({ tzGame: true }, "", global.location.href);
     global.addEventListener("popstate", function () {
-      goToLobby();
+      handleBackAction();
     });
   } catch (_) {}
 
