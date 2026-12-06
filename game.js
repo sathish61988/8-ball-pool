@@ -1,6 +1,8 @@
 (function (global) {
   "use strict";
 
+  try { window.Telegram?.WebApp?.ready(); } catch (_) {}
+
   /* ==================== Table & Physics Constants ==================== */
   const RAIL = 32;
   const TABLE_W = 360;
@@ -291,12 +293,32 @@
     }
   }
 
-  /* ==================== Monetag Ad Wrappers ==================== */
+  /* ==================== AdsGram Ad Wrappers ==================== */
+  const ADSGRAM_BLOCK_ID = "63871";
+
+  function getAdsgramBlockId() {
+    try {
+      const qBlock = new URLSearchParams(window.location.search).get("blockId");
+      if (qBlock && qBlock.trim()) return String(qBlock.trim());
+    } catch (_) {}
+    return String(ADSGRAM_BLOCK_ID);
+  }
+
   function showInterstitialAd(audio) {
-    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
-    if (!adController) return Promise.resolve(false);
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData || typeof initData !== "string" || !initData.trim()) {
+      return Promise.resolve(false);
+    }
+    if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
+      return Promise.resolve(false);
+    }
     if (audio) audio.pauseForAd();
     try {
+      const adController = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+      if (!adController || typeof adController.show !== "function") {
+        if (audio) audio.resumeAfterAd();
+        return Promise.resolve(false);
+      }
       const adPromise = adController.show();
       const timeout = new Promise((resolve) => setTimeout(resolve, 10000));
       return Promise.race([adPromise, timeout])
@@ -314,30 +336,50 @@
     }
   }
 
-  function showRewardedAd(audio, onToast) {
-    const adController = window.Adsgram ? window.Adsgram.init({ blockId: "63871" }) : null;
-    if (!adController) {
-      if (onToast) onToast("🎯 Pro Aim Line unlocked!");
-      return Promise.resolve({ watched: true, fallback: true });
+  function showRewardedAd(onReward, onError, audio, onToast) {
+    const initData = window.Telegram?.WebApp?.initData;
+    if (!initData || typeof initData !== "string" || !initData.trim()) {
+      if (onToast) onToast("Ads are only available inside Telegram.");
+      if (typeof onError === "function") onError(new Error("missing_init_data"));
+      return Promise.resolve(false);
+    }
+    if (!window.Adsgram || typeof window.Adsgram.init !== "function") {
+      if (onToast) onToast("Ads are currently unavailable. Try again in a moment.");
+      if (typeof onError === "function") onError(new Error("adsgram_unavailable"));
+      return Promise.resolve(false);
     }
     if (audio) audio.pauseForAd();
     try {
-      const adPromise = adController.show();
-      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000));
-      return Promise.race([adPromise, timeout])
-        .then(() => {
+      const adController = window.Adsgram.init({ blockId: getAdsgramBlockId() });
+      if (!adController || typeof adController.show !== "function") {
+        throw new Error("adsgram_controller_invalid");
+      }
+      return Promise.resolve(adController.show())
+        .then((result) => {
           if (audio) audio.resumeAfterAd();
-          return { watched: true, fallback: false };
+          if (result && result.done === false) {
+            if (typeof onError === "function") onError(new Error("ad_skipped"));
+            return false;
+          }
+          if (typeof onReward === "function") onReward(result);
+          return true;
         })
-        .catch(() => {
+        .catch((err) => {
+          console.error(err);
           if (audio) audio.resumeAfterAd();
-          if (onToast) onToast("🎯 Pro Aim Line unlocked!");
-          return { watched: true, fallback: true };
+          const msg = err?.description
+            ? `⏳ ${err.description}`
+            : "Ads are currently unavailable. Try again in a moment.";
+          if (onToast) onToast(msg);
+          if (typeof onError === "function") onError(err);
+          return false;
         });
-    } catch (_) {
+    } catch (err) {
+      console.error(err);
       if (audio) audio.resumeAfterAd();
-      if (onToast) onToast("🎯 Pro Aim Line unlocked!");
-      return Promise.resolve({ watched: true, fallback: true });
+      if (onToast) onToast("Ads are currently unavailable. Try again in a moment.");
+      if (typeof onError === "function") onError(err);
+      return Promise.resolve(false);
     }
   }
 
@@ -1872,13 +1914,20 @@
 
   ui.btnProAim.addEventListener("click", () => {
     if (state.proAimUnlocked || !state.matchActive) return;
-    showRewardedAd(audio, showToast).then((res) => {
-      if (res && res.watched) {
+    ui.btnProAim.disabled = true;
+    showRewardedAd(
+      () => {
+        ui.btnProAim.disabled = false;
         state.proAimUnlocked = true;
         showToast("🎯 Pro Aim Line unlocked for this match!");
         updateHUD();
-      }
-    });
+      },
+      () => {
+        ui.btnProAim.disabled = false;
+      },
+      audio,
+      showToast
+    );
   });
 
   ui.btnPlayAgain.addEventListener("click", () => {
