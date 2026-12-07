@@ -3,27 +3,70 @@
 <head>
   <script id="__tg_lp_guard__">
     (function () {
-      try {
-        var h = window.location.hash || "";
-        var p = new URLSearchParams(h.charAt(0) === "#" ? h.slice(1) : h);
-        var raw = sessionStorage.getItem("__telegram__initParams");
-        var s = raw ? JSON.parse(raw) : null;
-        if (!p.get("tgWebAppData") && s && s.tgWebAppData) {
-          p.set("tgWebAppData", s.tgWebAppData);
-        }
-        if (p.get("tgWebAppData")) {
-          if (!p.get("tgWebAppVersion")) p.set("tgWebAppVersion", (s && s.tgWebAppVersion) || "8.0");
-          if (!p.get("tgWebAppPlatform")) p.set("tgWebAppPlatform", (s && s.tgWebAppPlatform) || "android");
-          if (!p.get("tgWebAppThemeParams")) {
-            var tp = s && s.tgWebAppThemeParams;
-            p.set("tgWebAppThemeParams", typeof tp === "string" ? tp : JSON.stringify(tp || {}));
+      function hydrateHash() {
+        try {
+          if (typeof window.__RAW_TG_HASH__ !== "string") {
+            window.__RAW_TG_HASH__ = window.location.hash || "";
           }
-          var nextHash = "#" + p.toString();
-          if (nextHash !== h) {
-            history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+          var h = window.__RAW_TG_HASH__ || window.location.hash || sessionStorage.getItem("tz_tg_hash") || "";
+          var p = new URLSearchParams(h.charAt(0) === "#" ? h.slice(1) : h);
+          var raw = sessionStorage.getItem("__telegram__initParams");
+          var s = raw ? JSON.parse(raw) : null;
+          if (!p.get("tgWebAppData") && s && s.tgWebAppData) {
+            p.set("tgWebAppData", s.tgWebAppData);
           }
+          if (p.get("tgWebAppData")) {
+            if (!p.get("tgWebAppVersion")) p.set("tgWebAppVersion", (s && s.tgWebAppVersion) || "8.0");
+            if (!p.get("tgWebAppPlatform")) p.set("tgWebAppPlatform", (s && s.tgWebAppPlatform) || "android");
+            if (!p.get("tgWebAppThemeParams")) {
+              var tp = s && s.tgWebAppThemeParams;
+              p.set("tgWebAppThemeParams", typeof tp === "string" ? tp : JSON.stringify(tp || {}));
+            }
+            var nextHash = "#" + p.toString();
+            try { sessionStorage.setItem("tz_tg_hash", nextHash); } catch (_) {}
+            if (nextHash !== window.location.hash) {
+              history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+            }
+          }
+        } catch (_) {}
+      }
+      hydrateHash();
+      window.__tzAdsgram = {
+        hydrateHash: hydrateHash,
+        isInsideTelegram: function () {
+          var tzHash = "";
+          try { tzHash = sessionStorage.getItem("tz_tg_hash") || ""; } catch (_) {}
+          return Boolean(
+            window.TelegramWebviewProxy ||
+            (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.platform && window.Telegram.WebApp.platform !== "unknown") ||
+            (window.location.hash || "").indexOf("tgWebAppData") !== -1 ||
+            (window.__RAW_TG_HASH__ || "").indexOf("tgWebAppData") !== -1 ||
+            tzHash.indexOf("tgWebAppData") !== -1
+          );
+        },
+        waitForSdk: function (timeoutMs) {
+          return new Promise(function (resolve) {
+            if (window.Adsgram && typeof window.Adsgram.init === "function") return resolve(window.Adsgram);
+            var start = Date.now();
+            var iv = setInterval(function () {
+              if (window.Adsgram && typeof window.Adsgram.init === "function") {
+                clearInterval(iv);
+                resolve(window.Adsgram);
+              } else if (Date.now() - start >= (timeoutMs || 3000)) {
+                clearInterval(iv);
+                resolve(null);
+              }
+            }, 100);
+          });
+        },
+        getBlockId: function (defaultId) {
+          try {
+            var q = new URLSearchParams(window.location.search).get("blockId");
+            if (q && /^d+$/.test(q.trim())) return q.trim();
+          } catch (_) {}
+          return String(defaultId);
         }
-      } catch (_) {}
+      };
     })();
   </script>
   <meta charset="UTF-8" />
