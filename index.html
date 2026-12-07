@@ -1,6 +1,31 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script id="__tg_lp_guard__">
+    (function () {
+      try {
+        var h = window.location.hash || "";
+        var p = new URLSearchParams(h.charAt(0) === "#" ? h.slice(1) : h);
+        var raw = sessionStorage.getItem("__telegram__initParams");
+        var s = raw ? JSON.parse(raw) : null;
+        if (!p.get("tgWebAppData") && s && s.tgWebAppData) {
+          p.set("tgWebAppData", s.tgWebAppData);
+        }
+        if (p.get("tgWebAppData")) {
+          if (!p.get("tgWebAppVersion")) p.set("tgWebAppVersion", (s && s.tgWebAppVersion) || "8.0");
+          if (!p.get("tgWebAppPlatform")) p.set("tgWebAppPlatform", (s && s.tgWebAppPlatform) || "android");
+          if (!p.get("tgWebAppThemeParams")) {
+            var tp = s && s.tgWebAppThemeParams;
+            p.set("tgWebAppThemeParams", typeof tp === "string" ? tp : JSON.stringify(tp || {}));
+          }
+          var nextHash = "#" + p.toString();
+          if (nextHash !== h) {
+            history.replaceState(null, "", window.location.pathname + window.location.search + nextHash);
+          }
+        }
+      } catch (_) {}
+    })();
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#061612" />
