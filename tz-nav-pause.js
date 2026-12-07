@@ -47,7 +47,20 @@
     try {
       tg?.HapticFeedback?.impactOccurred?.("light");
     } catch (_) {}
-    global.location.href = lobbyUrl;
+    var fullHash = "";
+    try {
+      fullHash = (global.__tzAdsgram && global.__tzAdsgram.getFullHash()) ||
+        (global.location.hash && global.location.hash.indexOf("tgWebAppData") !== -1 ? global.location.hash : "") ||
+        global.sessionStorage.getItem("tz_full_tg_hash") ||
+        global.localStorage.getItem("tz_full_tg_hash") ||
+        global.sessionStorage.getItem("tz_tg_hash") ||
+        "";
+    } catch (_) {}
+    var dest = lobbyUrl;
+    if (fullHash && dest.indexOf("#") === -1) {
+      dest += (fullHash.charAt(0) === "#" ? fullHash : "#" + fullHash);
+    }
+    global.location.href = dest;
   }
 
   function closeOpenModalIfAny() {
