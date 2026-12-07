@@ -294,7 +294,7 @@
   }
 
   /* ==================== AdsGram Ad Wrappers ==================== */
-  const ADSGRAM_BLOCK_ID = "63871";
+  const ADSGRAM_BLOCK_ID = "64076";
 
   function getAdsgramBlockId() {
     try {
