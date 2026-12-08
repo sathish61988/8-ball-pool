@@ -125,6 +125,21 @@
     };
   }
 
+  let isFirebaseCoinsLoaded = false;
+  let serverCoins = 0;
+
+  function writeLastCoinSource(targetUid, delta, before, after) {
+    try {
+      if (!targetUid) return;
+      fetch(`${FIREBASE_DB_URL}/users/${encodeURIComponent(targetUid)}/lastCoinSource.json`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo: "8-ball-pool", delta, before, after, ts: Date.now() }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
   async function init() {
     try {
       const db = await getDb();
@@ -139,10 +154,14 @@
             matchesPlayed: 0,
             referralRewarded: false,
           };
+          serverCoins = initial.coins;
+          isFirebaseCoinsLoaded = true;
           ref.set(initial).catch(() => {});
           userData = Object.assign({}, userData, initial);
         } else {
-          userData.coins = typeof val.coins === "number" ? val.coins : 100;
+          serverCoins = typeof val.coins === "number" ? Math.max(0, Math.floor(val.coins)) : 0;
+          userData.coins = serverCoins;
+          isFirebaseCoinsLoaded = true;
           userData.wallet = typeof val.wallet === "number" ? val.wallet : 0;
           userData.referredBy = val.referredBy || null;
           userData.matchesPlayed = typeof val.matchesPlayed === "number" ? val.matchesPlayed : 0;
@@ -159,13 +178,21 @@
   }
 
   async function deductCoinsTx(cost) {
+    if (!isFirebaseCoinsLoaded) return false;
     const db = await getDb();
     const ref = db.ref("users/" + uid + "/coins");
+    let beforeVal = serverCoins;
     const res = await ref.transaction((curr) => {
-      const val = typeof curr === "number" ? curr : userData.coins;
+      const val = typeof curr === "number" ? curr : serverCoins;
+      beforeVal = val;
       if (val < cost) return;
       return val - cost;
     });
+    if (res.committed) {
+      const afterVal = Math.max(0, Math.floor(Number(res.snapshot.val() || 0)));
+      serverCoins = afterVal;
+      writeLastCoinSource(uid, -cost, beforeVal, afterVal);
+    }
     return Boolean(res.committed);
   }
 
@@ -316,7 +343,11 @@
           return true;
         });
         if (refTx.committed) {
-          await db.ref(`users/${u.referredBy}/coins`).transaction((c) => (typeof c === "number" ? c : 0) + 250);
+          const refCoinTx = await db.ref(`users/${u.referredBy}/coins`).transaction((c) => (typeof c === "number" ? c : 0) + 250);
+          if (refCoinTx && refCoinTx.committed) {
+            const afterRef = Math.max(0, Math.floor(Number(refCoinTx.snapshot.val() || 0)));
+            writeLastCoinSource(u.referredBy, 250, Math.max(0, afterRef - 250), afterRef);
+          }
         }
       }
     } catch (_) {}
