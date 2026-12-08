@@ -27,19 +27,22 @@
 
       const params = new URLSearchParams(global.location.search);
       const qUid = params.get("uid");
-      if (qUid && /^[a-zA-Z0-9_-]{2,64}$/.test(qUid)) {
+      if (qUid && qUid !== "guest_browser" && /^[a-zA-Z0-9_-]{2,64}$/.test(qUid)) {
         try { localStorage.setItem("tz_uid", qUid); } catch (_) {}
         return qUid;
       }
 
-      const saved = localStorage.getItem("tz_uid");
-      if (saved && /^[a-zA-Z0-9_-]{2,64}$/.test(saved)) return saved;
+      const verified = localStorage.getItem("tz_verified_uid");
+      if (verified && verified !== "guest_browser" && /^[a-zA-Z0-9_-]{2,64}$/.test(verified)) return verified;
 
-      const guest = "guest_" + Math.random().toString(36).slice(2, 10);
+      const saved = localStorage.getItem("tz_uid");
+      if (saved && saved !== "guest_browser" && /^[a-zA-Z0-9_-]{2,64}$/.test(saved)) return saved;
+
+      const guest = "web_" + Math.random().toString(36).slice(2, 10);
       localStorage.setItem("tz_uid", guest);
       return guest;
     } catch (_) {
-      return "guest_" + Date.now().toString(36);
+      return "web_" + Math.random().toString(36).slice(2, 10);
     }
   }
 
